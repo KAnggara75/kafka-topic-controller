@@ -1,6 +1,6 @@
 module github.com/KAnggara75/kafka-topic-controller
 
-go 1.26.3
+go 1.26.10
 
 require (
 	github.com/KAnggara75/scc2go v1.0.1

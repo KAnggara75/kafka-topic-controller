@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"os"
 
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
@@ -27,7 +29,33 @@ func init() {
 	utilruntime.Must(kafkav1.AddToScheme(scheme))
 }
 
-func main() {
+type runDeps struct {
+	loadEnv         func(url, auth string)
+	getConfig       func() *rest.Config
+	newManager      func(cfg *rest.Config, opts ctrl.Options) (ctrl.Manager, error)
+	setupController func(r *controllers.KafkaTopicReconciler, mgr ctrl.Manager) error
+	addHealthz      func(mgr ctrl.Manager, name string, check healthz.Checker) error
+	addReadyz       func(mgr ctrl.Manager, name string, check healthz.Checker) error
+	startManager    func(mgr ctrl.Manager, ctx context.Context) error
+}
+
+func defaultRunDeps() runDeps {
+	return runDeps{
+		loadEnv:         func(url, auth string) { scc2go.GetEnv(url, auth) },
+		getConfig:       ctrl.GetConfigOrDie,
+		newManager:      ctrl.NewManager,
+		setupController: func(r *controllers.KafkaTopicReconciler, mgr ctrl.Manager) error { return r.SetupWithManager(mgr) },
+		addHealthz: func(mgr ctrl.Manager, name string, check healthz.Checker) error {
+			return mgr.AddHealthzCheck(name, check)
+		},
+		addReadyz: func(mgr ctrl.Manager, name string, check healthz.Checker) error {
+			return mgr.AddReadyzCheck(name, check)
+		},
+		startManager: func(mgr ctrl.Manager, ctx context.Context) error { return mgr.Start(ctx) },
+	}
+}
+
+func run(ctx context.Context, deps runDeps) error {
 	var metricsAddr string
 
 	// ✅ SET LOGGER PALING AWAL
@@ -39,17 +67,17 @@ func main() {
 	setupLog.Info("starting app")
 
 	// load config
-	scc2go.GetEnv(os.Getenv("SCC_URL"), os.Getenv("AUTH"))
+	deps.loadEnv(os.Getenv("SCC_URL"), os.Getenv("AUTH"))
 
 	setupLog.Info("config loaded")
 
-	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
+	mgr, err := deps.newManager(deps.getConfig(), ctrl.Options{
 		Scheme:  scheme,
 		Metrics: metricsserver.Options{BindAddress: metricsAddr},
 	})
 	if err != nil {
 		setupLog.Error(err, "unable to start manager")
-		os.Exit(1)
+		return err
 	}
 
 	reconciler := &controllers.KafkaTopicReconciler{
@@ -58,25 +86,33 @@ func main() {
 		Log:    ctrl.Log.WithName("controllers").WithName("KafkaTopic"),
 	}
 
-	if err = reconciler.SetupWithManager(mgr); err != nil {
+	if err = deps.setupController(reconciler, mgr); err != nil {
 		setupLog.Error(err, "unable to setup controller")
-		os.Exit(1)
+		return err
 	}
 
-	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
+	if err := deps.addHealthz(mgr, "healthz", healthz.Ping); err != nil {
 		setupLog.Error(err, "unable to set up health check")
-		os.Exit(1)
+		return err
 	}
 
-	if err := mgr.AddReadyzCheck("readyz", healthz.Ping); err != nil {
+	if err := deps.addReadyz(mgr, "readyz", healthz.Ping); err != nil {
 		setupLog.Error(err, "unable to set up ready check")
-		os.Exit(1)
+		return err
 	}
 
 	setupLog.Info("starting manager")
 
-	if err := mgr.Start(ctrl.SetupSignalHandler()); err != nil {
+	if err := deps.startManager(mgr, ctx); err != nil {
 		setupLog.Error(err, "problem running manager")
+		return err
+	}
+
+	return nil
+}
+
+func main() {
+	if err := run(ctrl.SetupSignalHandler(), defaultRunDeps()); err != nil {
 		os.Exit(1)
 	}
 }

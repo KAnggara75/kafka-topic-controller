@@ -45,6 +45,13 @@ jobs:
           COV_VAL=$(echo $COVERAGE | sed 's/%//')
           awk -v cov="$COV_VAL" 'BEGIN { if (cov < 10) { print "Coverage too low: " cov " < 10"; exit 1 } }'
 
+      - name: Upload coverage reports to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          slug: KAnggara75/kafka-topic-controller
+          files: ./coverage.out
+
       - name: Update Coverage in README
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |

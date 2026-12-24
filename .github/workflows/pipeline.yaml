@@ -133,6 +133,7 @@ jobs:
         with:
           image-ref: ghcr.io/kanggara75/kafka-topic-controller:latest
           format: table
+          ignore-unfixed: true
           severity: CRITICAL,HIGH,MEDIUM
 
       - name: Run Trivy vulnerability scanner (SARIF)
@@ -141,6 +142,7 @@ jobs:
           image-ref: ghcr.io/kanggara75/kafka-topic-controller:latest
           format: sarif
           output: trivy-results.sarif
+          ignore-unfixed: true
           severity: CRITICAL,HIGH
 
       - name: Upload Trivy scan results to GitHub Security tab

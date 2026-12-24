@@ -34,10 +34,15 @@ func TestGetCertName(t *testing.T) {
 }
 
 func TestEnsureCert_DownloadAndCache(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("FAKE-CERT"))
+	pemCert := "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(pemCert))
 	}))
 	defer srv.Close()
+
+	oldClient := httpClient
+	httpClient = srv.Client()
+	t.Cleanup(func() { httpClient = oldClient })
 
 	certURL := srv.URL + "/test-ca.pem"
 	certCache.Delete(certURL)
@@ -52,7 +57,7 @@ func TestEnsureCert_DownloadAndCache(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to read downloaded cert: %v", err)
 	}
-	if string(data) != "FAKE-CERT" {
+	if string(data) != pemCert {
 		t.Errorf("unexpected cert content: %q", string(data))
 	}
 
@@ -104,11 +109,16 @@ func TestGetBaseKafkaConfig(t *testing.T) {
 		t.Errorf("expected %s, got %v", certFile, (*cfg2)["ssl.ca.location"])
 	}
 
-	// 4. HTTP cert URL
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("HTTP-CERT"))
+	// 4. HTTPS cert URL
+	pemCert := "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(pemCert))
 	}))
 	defer srv.Close()
+
+	oldClient := httpClient
+	httpClient = srv.Client()
+	t.Cleanup(func() { httpClient = oldClient })
 
 	certURL := srv.URL + "/http-ca.crt"
 	viper.Set("kafka.httpcluster.ssl.ca.location", certURL)

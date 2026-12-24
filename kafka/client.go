@@ -48,6 +48,7 @@ func NewKafkaAdminClient(cfg *ckafka.ConfigMap) *KafkaAdminClient {
 	_, err = k.GetMetadata(nil, false, 5000)
 	if err != nil {
 		setupLog.Error(err, "failed to connect to kafka brokers")
+		k.Close()
 		// We might still want to return the client depending on use case,
 		// but here we fail fast.
 		return nil

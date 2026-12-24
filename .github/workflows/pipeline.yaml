@@ -46,7 +46,7 @@ jobs:
           awk -v cov="$COV_VAL" 'BEGIN { if (cov < 10) { print "Coverage too low: " cov " < 10"; exit 1 } }'
 
       - name: Upload coverage reports to Codecov
-        uses: codecov/codecov-action@v5
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           slug: KAnggara75/kafka-topic-controller
@@ -112,7 +112,7 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: KAnggara/DevOps/dockerbuild@v1.0.2
+      - uses: KAnggara/DevOps/dockerbuild@563f8143f91c6be88d611a0e82e32181f1db5b5f # v1.0.2
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -129,16 +129,16 @@ jobs:
       security-events: write
     steps:
       - name: Run Trivy vulnerability scanner (table)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ghcr.io/${{ github.repository }}:latest
+          image-ref: ghcr.io/kanggara75/kafka-topic-controller:latest
           format: table
           severity: CRITICAL,HIGH,MEDIUM
 
       - name: Run Trivy vulnerability scanner (SARIF)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ghcr.io/${{ github.repository }}:latest
+          image-ref: ghcr.io/kanggara75/kafka-topic-controller:latest
           format: sarif
           output: trivy-results.sarif
           severity: CRITICAL,HIGH

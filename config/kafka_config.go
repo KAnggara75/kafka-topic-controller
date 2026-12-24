@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/pem"
 	"fmt"
 	"hash/fnv"
 	"io"
@@ -16,7 +17,8 @@ import (
 )
 
 var (
-	certCache sync.Map // map[string]string: URL -> local path
+	certCache  sync.Map // map[string]string: URL -> local path
+	httpClient = http.DefaultClient
 )
 
 func getCertName(certURL string) string {
@@ -59,11 +61,28 @@ func ensureCert(certURL string) string {
 	defer root.Close()
 
 	if _, err := root.Stat(certName); os.IsNotExist(err) {
-		resp, err := http.Get(certURL) //#nosec G107
+		u, err := url.Parse(certURL)
+		if err != nil || u.Scheme != "https" {
+			panic("Kafka cert URL must use https: " + certURL)
+		}
+
+		resp, err := httpClient.Get(certURL) //#nosec G107
 		if err != nil {
 			panic("Failed to download Kafka cert: " + err.Error())
 		}
 		defer resp.Body.Close()
+
+		if resp.StatusCode != http.StatusOK {
+			panic(fmt.Sprintf("Failed to download Kafka cert: unexpected HTTP status %d", resp.StatusCode))
+		}
+
+		data, err := io.ReadAll(resp.Body)
+		if err != nil {
+			panic("Failed to read Kafka cert response: " + err.Error())
+		}
+		if block, _ := pem.Decode(data); block == nil {
+			panic("Downloaded Kafka cert is not valid PEM data")
+		}
 
 		out, err := root.Create(certName)
 		if err != nil {
@@ -71,7 +90,7 @@ func ensureCert(certURL string) string {
 		}
 		defer out.Close()
 
-		if _, err := io.Copy(out, resp.Body); err != nil {
+		if _, err := out.Write(data); err != nil {
 			panic("Failed to write Kafka cert file: " + err.Error())
 		}
 	}

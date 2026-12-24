@@ -4,19 +4,19 @@ on:
   push:
     branches: ["main"]
     paths:
-      - '**.go'
-      - 'go.mod'
-      - 'go.sum'
-      - 'Dockerfile'
-      - '.github/workflows/pipeline.yaml'
+      - "**.go"
+      - "go.mod"
+      - "go.sum"
+      - "Dockerfile"
+      - ".github/workflows/pipeline.yaml"
   pull_request:
     branches: ["main"]
     paths:
-      - '**.go'
-      - 'go.mod'
-      - 'go.sum'
-      - 'Dockerfile'
-      - '.github/workflows/pipeline.yaml'
+      - "**.go"
+      - "go.mod"
+      - "go.sum"
+      - "Dockerfile"
+      - ".github/workflows/pipeline.yaml"
 
 permissions:
   contents: read
@@ -46,7 +46,7 @@ jobs:
           awk -v cov="$COV_VAL" 'BEGIN { if (cov < 10) { print "Coverage too low: " cov " < 10"; exit 1 } }'
 
       - name: Upload coverage reports to Codecov
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5
+        uses: codecov/codecov-action@v7.2.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           slug: KAnggara75/kafka-topic-controller

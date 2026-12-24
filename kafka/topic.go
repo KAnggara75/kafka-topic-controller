@@ -3,6 +3,7 @@ package kafka
 import (
 	"context"
 	"errors"
+	"sort"
 	"time"
 
 	ckafka "github.com/confluentinc/confluent-kafka-go/v2/kafka"
@@ -62,11 +63,16 @@ func (k *KafkaAdminClient) GetTopic(name string) (any, error) {
 
 	configMap := make(map[string]string)
 	if len(configRes) > 0 {
+		if configRes[0].Error.Code() != ckafka.ErrNoError {
+			setupLog.Error(configRes[0].Error, "describe configs returned error", "name", name)
+			return nil, configRes[0].Error
+		}
 		for _, entry := range configRes[0].Config {
-			// Kita hanya ambil yang bukan default atau yang relevan?
-			// Biasanya kita bandingkan semua yang di-set.
-			// Tapi Kafka punya banyak default.
-			// Strategi: ambil semua, tapi nanti NeedsUpdate hanya cek yang ada di 'desired'.
+			// Skip empty values returned by broker for non-explicit/redacted configs
+			// so they don't trigger infinite AlterConfigs loops.
+			if entry.Value == "" {
+				continue
+			}
 			configMap[entry.Name] = entry.Value
 		}
 	}
@@ -212,11 +218,15 @@ func (k *KafkaAdminClient) UpdateTopic(name string, spec kafkav1.KafkaTopicSpec)
 	// =========================
 	// 3. REPLICATION FACTOR
 	// =========================
-	if spec.ReplicationFactor > 0 {
-		setupLog.Info("replication factor change is not supported automatically",
-			"name", name,
-			"desired", spec.ReplicationFactor,
-		)
+	if spec.ReplicationFactor > 0 && len(topicMetadata.Partitions) > 0 {
+		currentRF := len(topicMetadata.Partitions[0].Replicas)
+		if int(spec.ReplicationFactor) != currentRF {
+			setupLog.Info("replication factor change is not supported automatically",
+				"name", name,
+				"current", currentRF,
+				"desired", spec.ReplicationFactor,
+			)
+		}
 	}
 
 	return nil
@@ -247,19 +257,39 @@ func (k *KafkaAdminClient) NeedsUpdate(actual any, desired kafkav1.KafkaTopicSpe
 		return true
 	}
 
-	// 2. compare config
+	// 2. compare config (collect all mismatches in deterministic order)
 	desiredConfig := normalizeConfig(desired.Config)
-	for key, desiredVal := range desiredConfig {
+	keys := make([]string, 0, len(desiredConfig))
+	for key := range desiredConfig {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+
+	type configDiff struct {
+		Key     string `json:"key"`
+		Current string `json:"current"`
+		Desired string `json:"desired"`
+	}
+	var mismatches []configDiff
+
+	for _, key := range keys {
+		desiredVal := desiredConfig[key]
 		actualVal, exists := topic.Config[key]
 		if !exists || actualVal != desiredVal {
-			setupLog.Info("config mismatch",
-				"name", topic.Name,
-				"key", key,
-				"current", actualVal,
-				"desired", desiredVal,
-			)
-			return true
+			mismatches = append(mismatches, configDiff{
+				Key:     key,
+				Current: actualVal,
+				Desired: desiredVal,
+			})
 		}
+	}
+
+	if len(mismatches) > 0 {
+		setupLog.Info("config mismatch",
+			"name", topic.Name,
+			"mismatches", mismatches,
+		)
+		return true
 	}
 
 	// 3. (Optional) cek config yang dihapus?

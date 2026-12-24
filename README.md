@@ -4,7 +4,7 @@ Kubernetes Controller untuk mengelola topik Kafka secara deklaratif melalui Cust
 
 ## Status Proyek
 
-- **Code Coverage**: 14.7% (Target: 10%)
+- **Code Coverage**: 83.9% (Target: 10%)
 
 ## Fitur
 

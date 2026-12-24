@@ -1,6 +1,7 @@
 package kafka
 
 import (
+	"context"
 	"errors"
 
 	ckafka "github.com/confluentinc/confluent-kafka-go/v2/kafka"
@@ -21,8 +22,17 @@ type KafkaClient interface {
 	NeedsUpdate(actual any, desired kafkav1.KafkaTopicSpec) bool
 }
 
+type adminAPI interface {
+	DescribeTopics(ctx context.Context, topics ckafka.TopicCollection, options ...ckafka.DescribeTopicsAdminOption) (ckafka.DescribeTopicsResult, error)
+	DescribeConfigs(ctx context.Context, resources []ckafka.ConfigResource, options ...ckafka.DescribeConfigsAdminOption) ([]ckafka.ConfigResourceResult, error)
+	CreateTopics(ctx context.Context, topics []ckafka.TopicSpecification, options ...ckafka.CreateTopicsAdminOption) ([]ckafka.TopicResult, error)
+	AlterConfigs(ctx context.Context, resources []ckafka.ConfigResource, options ...ckafka.AlterConfigsAdminOption) ([]ckafka.ConfigResourceResult, error)
+	CreatePartitions(ctx context.Context, partitions []ckafka.PartitionsSpecification, options ...ckafka.CreatePartitionsAdminOption) ([]ckafka.TopicResult, error)
+	GetMetadata(topic *string, allTopics bool, timeoutMs int) (*ckafka.Metadata, error)
+}
+
 type KafkaAdminClient struct {
-	k *ckafka.AdminClient
+	k adminAPI
 }
 
 func NewKafkaAdminClient(cfg *ckafka.ConfigMap) *KafkaAdminClient {

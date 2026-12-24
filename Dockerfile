@@ -28,7 +28,7 @@ RUN CGO_ENABLED=1 GOOS=linux GOARCH=amd64 \
 FROM debian:bookworm-slim
 
 # Install runtime dependency (WAJIB untuk confluent)
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     ca-certificates \
     tzdata \
     librdkafka1 \

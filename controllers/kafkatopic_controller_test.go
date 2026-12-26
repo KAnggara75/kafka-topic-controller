@@ -240,13 +240,54 @@ func TestKafkaTopicReconciler_Reconcile_Branches(t *testing.T) {
 		}
 	})
 
-	t.Run("cache miss with unreachable broker returns error", func(t *testing.T) {
+	t.Run("cache miss with unreachable broker requeues after 1m", func(t *testing.T) {
 		cl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(topic).Build()
 		r := &KafkaTopicReconciler{
 			Client: cl, Scheme: scheme, Log: logger,
 		}
-		if _, err := r.Reconcile(context.Background(), req); err == nil {
-			t.Fatal("expected error for unreachable broker, got nil")
+		res, err := r.Reconcile(context.Background(), req)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res.RequeueAfter != time.Minute {
+			t.Errorf("expected 1m requeue, got %v", res.RequeueAfter)
+		}
+	})
+
+	t.Run("cross-namespace topic conflict returns error", func(t *testing.T) {
+		cl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(topic).Build()
+		r := &KafkaTopicReconciler{
+			Client: cl, Scheme: scheme, Log: logger,
+			owners: map[string]string{
+				"localhost:9092/test-topic": "other-ns/test-topic",
+			},
+		}
+		_, err := r.Reconcile(context.Background(), req)
+		if err == nil {
+			t.Fatal("expected cross-namespace conflict error, got nil")
+		}
+	})
+
+	t.Run("cache limit reached returns nil client", func(t *testing.T) {
+		clients := make(map[string]kafka.KafkaClient, maxCachedClients)
+		for i := 0; i < maxCachedClients; i++ {
+			clients[string(rune('a'+i))] = &MockKafkaClient{}
+		}
+		r := &KafkaTopicReconciler{
+			Log:     logger,
+			clients: clients,
+		}
+		if got := r.getKafkaClient("http://new-cluster:9092"); got != nil {
+			t.Fatalf("expected nil client when cache limit reached, got %v", got)
+		}
+	})
+
+	t.Run("nil admin client returns nil", func(t *testing.T) {
+		r := &KafkaTopicReconciler{
+			Log: logger,
+		}
+		if got := r.getKafkaClient(""); got != nil {
+			t.Fatalf("expected nil client for empty cluster URL, got %v", got)
 		}
 	})
 }

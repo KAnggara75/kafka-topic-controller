@@ -112,7 +112,14 @@ func GetBaseKafkaConfig(clusterName string) *ckafka.ConfigMap {
 		return viper.GetString("kafka." + key)
 	}
 
-	bootstrapServers := getConfig("bootstrap.servers")
+	clusterBootstrap := viper.GetString(fmt.Sprintf("kafka.%s.bootstrap.servers", clusterName))
+	globalBootstrap := viper.GetString("kafka.bootstrap.servers")
+	isKnownCluster := clusterBootstrap != "" || (globalBootstrap != "" && clusterName == globalBootstrap)
+
+	bootstrapServers := clusterBootstrap
+	if bootstrapServers == "" {
+		bootstrapServers = globalBootstrap
+	}
 	if bootstrapServers == "" {
 		// Fallback to using clusterName as bootstrap server if not defined in config
 		bootstrapServers = clusterName
@@ -134,10 +141,16 @@ func GetBaseKafkaConfig(clusterName string) *ckafka.ConfigMap {
 
 	configMap := &ckafka.ConfigMap{
 		"bootstrap.servers": bootstrapServers,
-		"security.protocol": getConfig("security.protocol"),
-		"sasl.mechanism":    getConfig("sasl.mechanism"),
-		"sasl.username":     getConfig("sasl.username"),
-		"sasl.password":     getConfig("sasl.password"),
+	}
+
+	// Only attach security/SASL credentials for explicitly configured clusters
+	// (or when a per-cluster override exists) to avoid leaking global credentials
+	// to an attacker-controlled spec.cluster address (CWE-918).
+	if isKnownCluster || viper.IsSet("kafka."+clusterName) {
+		(*configMap)["security.protocol"] = getConfig("security.protocol")
+		(*configMap)["sasl.mechanism"] = getConfig("sasl.mechanism")
+		(*configMap)["sasl.username"] = getConfig("sasl.username")
+		(*configMap)["sasl.password"] = getConfig("sasl.password")
 	}
 
 	if certLocation != "" {

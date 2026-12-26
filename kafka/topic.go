@@ -153,8 +153,9 @@ func (k *KafkaAdminClient) UpdateTopic(name string, spec kafkav1.KafkaTopicSpec)
 
 		for key, val := range spec.Config {
 			configs = append(configs, ckafka.ConfigEntry{
-				Name:  key,
-				Value: val,
+				Name:                 key,
+				Value:                val,
+				IncrementalOperation: ckafka.AlterConfigOpTypeSet,
 			})
 		}
 
@@ -164,7 +165,7 @@ func (k *KafkaAdminClient) UpdateTopic(name string, spec kafkav1.KafkaTopicSpec)
 			Config: configs,
 		}
 
-		results, err := k.k.AlterConfigs(ctx, []ckafka.ConfigResource{resource})
+		results, err := k.k.IncrementalAlterConfigs(ctx, []ckafka.ConfigResource{resource})
 		if err != nil {
 			setupLog.Error(err, "failed to alter config", "name", name)
 			return err

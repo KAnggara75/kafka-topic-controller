@@ -18,8 +18,10 @@ RUN go mod download
 # Copy source
 COPY . .
 
-# Build binary (CGO wajib aktif)
-RUN CGO_ENABLED=1 GOOS=linux GOARCH=amd64 \
+# Build binary (CGO wajib aktif; runs per target platform via QEMU)
+ARG TARGETOS
+ARG TARGETARCH
+RUN CGO_ENABLED=1 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} \
     go build -ldflags="-w -s" -trimpath \
     -o kafka-topic-controller ./main.go
 

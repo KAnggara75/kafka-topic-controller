@@ -16,6 +16,8 @@ import (
 	"github.com/KAnggara75/kafka-topic-controller/kafka"
 )
 
+const maxCachedClients = 50
+
 type KafkaTopicReconciler struct {
 	client.Client
 	Scheme *runtime.Scheme
@@ -23,6 +25,22 @@ type KafkaTopicReconciler struct {
 
 	mu      sync.RWMutex
 	clients map[string]kafka.KafkaClient
+	owners  map[string]string // cluster+"/"+topicName -> namespace+"/"+name
+}
+
+func (r *KafkaTopicReconciler) checkTopicOwnership(cluster, topicName, ownerKey string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.owners == nil {
+		r.owners = make(map[string]string)
+	}
+	resourceKey := cluster + "/" + topicName
+	if existing, ok := r.owners[resourceKey]; ok && existing != ownerKey {
+		return false
+	}
+	r.owners[resourceKey] = ownerKey
+	return true
 }
 
 func (r *KafkaTopicReconciler) getKafkaClient(clusterUrl string) kafka.KafkaClient {
@@ -45,12 +63,18 @@ func (r *KafkaTopicReconciler) getKafkaClient(clusterUrl string) kafka.KafkaClie
 		r.clients = make(map[string]kafka.KafkaClient)
 	}
 
-	cfg := config.GetBaseKafkaConfig(clusterUrl)
-	newClient := kafka.NewKafkaAdminClient(cfg)
-	if newClient != nil {
-		r.clients[clusterUrl] = newClient
+	if len(r.clients) >= maxCachedClients {
+		r.Log.Error(nil, "kafka client cache limit reached", "max", maxCachedClients, "cluster", clusterUrl)
+		return nil
 	}
-	return newClient
+
+	cfg := config.GetBaseKafkaConfig(clusterUrl)
+	adminClient := kafka.NewKafkaAdminClient(cfg)
+	if adminClient == nil {
+		return nil
+	}
+	r.clients[clusterUrl] = adminClient
+	return adminClient
 }
 
 func (r *KafkaTopicReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
@@ -58,6 +82,13 @@ func (r *KafkaTopicReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 
 	if err := r.Get(ctx, req.NamespacedName, &topic); err != nil {
 		return ctrl.Result{RequeueAfter: time.Second * 10}, client.IgnoreNotFound(err)
+	}
+
+	ownerKey := topic.Namespace + "/" + topic.Name
+	if !r.checkTopicOwnership(topic.Spec.Cluster, topic.Name, ownerKey) {
+		err := errors.New("topic is already owned by another namespace")
+		r.Log.Error(err, "cross-namespace topic conflict", "cluster", topic.Spec.Cluster, "name", topic.Name, "namespace", topic.Namespace)
+		return ctrl.Result{}, err
 	}
 
 	kafkaClient := r.getKafkaClient(topic.Spec.Cluster)

@@ -31,6 +31,9 @@ func (f *fakeAdminAPI) CreateTopics(ctx context.Context, topics []ckafka.TopicSp
 func (f *fakeAdminAPI) AlterConfigs(ctx context.Context, resources []ckafka.ConfigResource, options ...ckafka.AlterConfigsAdminOption) ([]ckafka.ConfigResourceResult, error) {
 	return f.alterConfigsFn(ctx, resources, options...)
 }
+func (f *fakeAdminAPI) IncrementalAlterConfigs(ctx context.Context, resources []ckafka.ConfigResource, options ...ckafka.AlterConfigsAdminOption) ([]ckafka.ConfigResourceResult, error) {
+	return f.alterConfigsFn(ctx, resources, options...)
+}
 func (f *fakeAdminAPI) CreatePartitions(ctx context.Context, partitions []ckafka.PartitionsSpecification, options ...ckafka.CreatePartitionsAdminOption) ([]ckafka.TopicResult, error) {
 	return f.createPartitionsFn(ctx, partitions, options...)
 }

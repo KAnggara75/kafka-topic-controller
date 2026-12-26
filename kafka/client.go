@@ -27,6 +27,7 @@ type adminAPI interface {
 	DescribeConfigs(ctx context.Context, resources []ckafka.ConfigResource, options ...ckafka.DescribeConfigsAdminOption) ([]ckafka.ConfigResourceResult, error)
 	CreateTopics(ctx context.Context, topics []ckafka.TopicSpecification, options ...ckafka.CreateTopicsAdminOption) ([]ckafka.TopicResult, error)
 	AlterConfigs(ctx context.Context, resources []ckafka.ConfigResource, options ...ckafka.AlterConfigsAdminOption) ([]ckafka.ConfigResourceResult, error)
+	IncrementalAlterConfigs(ctx context.Context, resources []ckafka.ConfigResource, options ...ckafka.AlterConfigsAdminOption) ([]ckafka.ConfigResourceResult, error)
 	CreatePartitions(ctx context.Context, partitions []ckafka.PartitionsSpecification, options ...ckafka.CreatePartitionsAdminOption) ([]ckafka.TopicResult, error)
 	GetMetadata(topic *string, allTopics bool, timeoutMs int) (*ckafka.Metadata, error)
 }

@@ -240,13 +240,17 @@ func TestKafkaTopicReconciler_Reconcile_Branches(t *testing.T) {
 		}
 	})
 
-	t.Run("cache miss with unreachable broker returns error", func(t *testing.T) {
+	t.Run("cache miss with unreachable broker requeues after 1m", func(t *testing.T) {
 		cl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(topic).Build()
 		r := &KafkaTopicReconciler{
 			Client: cl, Scheme: scheme, Log: logger,
 		}
-		if _, err := r.Reconcile(context.Background(), req); err == nil {
-			t.Fatal("expected error for unreachable broker, got nil")
+		res, err := r.Reconcile(context.Background(), req)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res.RequeueAfter != time.Minute {
+			t.Errorf("expected 1m requeue, got %v", res.RequeueAfter)
 		}
 	})
 }

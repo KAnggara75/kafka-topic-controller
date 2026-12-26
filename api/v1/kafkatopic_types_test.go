@@ -26,6 +26,7 @@ func TestKafkaTopic_DeepCopyObject(t *testing.T) {
 		t.Errorf("expected nil, got %v", got)
 	}
 
+	now := metav1.Now()
 	orig := &KafkaTopic{
 		ObjectMeta: metav1.ObjectMeta{Name: "t1", Namespace: "default"},
 		Spec: KafkaTopicSpec{
@@ -33,6 +34,13 @@ func TestKafkaTopic_DeepCopyObject(t *testing.T) {
 			Partitions:        3,
 			ReplicationFactor: 2,
 			Config:            map[string]string{"retention.ms": "3600"},
+		},
+		Status: KafkaTopicStatus{
+			ObservedGeneration: 1,
+			LastSyncTime:       &now,
+			Conditions: []metav1.Condition{
+				{Type: "Ready", Status: metav1.ConditionTrue, Reason: "Synced"},
+			},
 		},
 	}
 
@@ -44,6 +52,10 @@ func TestKafkaTopic_DeepCopyObject(t *testing.T) {
 	copied.Spec.Config["retention.ms"] = "9999"
 	if orig.Spec.Config["retention.ms"] != "3600" {
 		t.Error("modifying copied Config mutated original")
+	}
+	copied.Status.Conditions[0].Reason = "Modified"
+	if orig.Status.Conditions[0].Reason != "Synced" {
+		t.Error("modifying copied Status.Conditions mutated original")
 	}
 }
 

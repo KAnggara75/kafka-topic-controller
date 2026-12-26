@@ -40,9 +40,9 @@ WORKDIR /app
 
 COPY --from=builder /build/kafka-topic-controller .
 
-# Optional: security hardening
-RUN useradd -u 10001 appuser
-USER appuser
+# Optional: security hardening (numeric UID:GID required for K8s runAsNonRoot)
+RUN groupadd -g 10001 appuser && useradd -u 10001 -g 10001 -s /usr/sbin/nologin appuser
+USER 10001:10001
 
 ENV PORT=8081
 ENV TZ=Asia/Jakarta

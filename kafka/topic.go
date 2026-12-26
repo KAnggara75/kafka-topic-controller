@@ -283,7 +283,12 @@ func (k *KafkaAdminClient) NeedsUpdate(actual any, desired kafkav1.KafkaTopicSpe
 		}
 		desiredVal := desiredConfig[key]
 		actualVal, exists := topic.Config[key]
-		if !exists || actualVal != desiredVal {
+		if !exists {
+			// Skip keys omitted by the broker's DescribeConfigs response to prevent
+			// infinite AlterConfigs loops for non-explicit/default configs.
+			continue
+		}
+		if actualVal != desiredVal {
 			mismatches = append(mismatches, configDiff{
 				Key:     key,
 				Current: actualVal,

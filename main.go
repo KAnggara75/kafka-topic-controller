@@ -72,8 +72,9 @@ func run(ctx context.Context, deps runDeps) error {
 	setupLog.Info("config loaded")
 
 	mgr, err := deps.newManager(deps.getConfig(), ctrl.Options{
-		Scheme:  scheme,
-		Metrics: metricsserver.Options{BindAddress: metricsAddr},
+		Scheme:                 scheme,
+		Metrics:                metricsserver.Options{BindAddress: metricsAddr},
+		HealthProbeBindAddress: ":8081",
 	})
 	if err != nil {
 		setupLog.Error(err, "unable to start manager")
@@ -108,6 +109,7 @@ func run(ctx context.Context, deps runDeps) error {
 		return err
 	}
 
+	setupLog.Info("manager shut down gracefully")
 	return nil
 }
 

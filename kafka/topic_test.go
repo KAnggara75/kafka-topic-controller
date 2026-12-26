@@ -310,4 +310,18 @@ func TestKafkaAdminClient_NeedsUpdate(t *testing.T) {
 	}) {
 		t.Error("expected true on config mismatch")
 	}
+
+	// Keys returned empty by DescribeConfigs must not trigger update loops (#26)
+	actualWithEmpty := TopicInfo{
+		Name:            "t1",
+		Partitions:      3,
+		Config:          map[string]string{"retention.ms": "3600000"},
+		EmptyConfigKeys: map[string]struct{}{"segment.bytes": {}},
+	}
+	if c.NeedsUpdate(actualWithEmpty, kafkav1.KafkaTopicSpec{
+		Partitions: 3,
+		Config:     map[string]string{"retention.ms": "3600000", "segment.bytes": "536870912"},
+	}) {
+		t.Error("expected false when mismatched key is in EmptyConfigKeys")
+	}
 }

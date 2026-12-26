@@ -15,11 +15,18 @@ type KafkaTopicSpec struct {
 	Config            map[string]string `json:"config,omitempty"`
 }
 
+type KafkaTopicStatus struct {
+	ObservedGeneration int64              `json:"observedGeneration,omitempty"`
+	LastSyncTime       *metav1.Time       `json:"lastSyncTime,omitempty"`
+	Conditions         []metav1.Condition `json:"conditions,omitempty"`
+}
+
 type KafkaTopic struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	Spec KafkaTopicSpec `json:"spec,omitempty"`
+	Spec   KafkaTopicSpec   `json:"spec,omitempty"`
+	Status KafkaTopicStatus `json:"status,omitempty"`
 }
 
 type KafkaTopicList struct {
@@ -39,6 +46,14 @@ func (in *KafkaTopic) DeepCopyObject() runtime.Object {
 	if in.Spec.Config != nil {
 		out.Spec.Config = make(map[string]string, len(in.Spec.Config))
 		maps.Copy(out.Spec.Config, in.Spec.Config)
+	}
+	if in.Status.LastSyncTime != nil {
+		t := *in.Status.LastSyncTime
+		out.Status.LastSyncTime = &t
+	}
+	if in.Status.Conditions != nil {
+		out.Status.Conditions = make([]metav1.Condition, len(in.Status.Conditions))
+		copy(out.Status.Conditions, in.Status.Conditions)
 	}
 
 	return out

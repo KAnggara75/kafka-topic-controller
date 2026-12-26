@@ -12,9 +12,10 @@ import (
 )
 
 type TopicInfo struct {
-	Name       string
-	Partitions int
-	Config     map[string]string
+	Name            string
+	Partitions      int
+	Config          map[string]string
+	EmptyConfigKeys map[string]struct{}
 }
 
 func (k *KafkaAdminClient) GetTopic(name string) (any, error) {
@@ -62,6 +63,7 @@ func (k *KafkaAdminClient) GetTopic(name string) (any, error) {
 	}
 
 	configMap := make(map[string]string)
+	emptyKeys := make(map[string]struct{})
 	if len(configRes) > 0 {
 		if configRes[0].Error.Code() != ckafka.ErrNoError {
 			setupLog.Error(configRes[0].Error, "describe configs returned error", "name", name)
@@ -71,6 +73,7 @@ func (k *KafkaAdminClient) GetTopic(name string) (any, error) {
 			// Skip empty values returned by broker for non-explicit/redacted configs
 			// so they don't trigger infinite AlterConfigs loops.
 			if entry.Value == "" {
+				emptyKeys[entry.Name] = struct{}{}
 				continue
 			}
 			configMap[entry.Name] = entry.Value
@@ -78,9 +81,10 @@ func (k *KafkaAdminClient) GetTopic(name string) (any, error) {
 	}
 
 	info := TopicInfo{
-		Name:       topicDesc.Name,
-		Partitions: len(topicDesc.Partitions),
-		Config:     normalizeConfig(configMap),
+		Name:            topicDesc.Name,
+		Partitions:      len(topicDesc.Partitions),
+		Config:          normalizeConfig(configMap),
+		EmptyConfigKeys: emptyKeys,
 	}
 
 	return info, nil
@@ -274,6 +278,9 @@ func (k *KafkaAdminClient) NeedsUpdate(actual any, desired kafkav1.KafkaTopicSpe
 	var mismatches []configDiff
 
 	for _, key := range keys {
+		if _, isEmpty := topic.EmptyConfigKeys[key]; isEmpty {
+			continue
+		}
 		desiredVal := desiredConfig[key]
 		actualVal, exists := topic.Config[key]
 		if !exists || actualVal != desiredVal {

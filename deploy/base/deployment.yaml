@@ -20,6 +20,8 @@ spec:
       labels:
         control-plane: controller-manager
     spec:
+      securityContext:
+        runAsNonRoot: true
       containers:
       - command:
         - ./kafka-topic-controller
@@ -37,7 +39,32 @@ spec:
               name: kasecrets
               optional: true
         image: ghcr.io/kanggara75/kafka-topic-controller:latest
+        imagePullPolicy: IfNotPresent
         name: manager
+        ports:
+        - containerPort: 8081
+          name: health
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8081
+          initialDelaySeconds: 15
+          periodSeconds: 20
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: 8081
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - mountPath: /tmp
+          name: tmp
         resources:
           limits:
             cpu: 500m
@@ -46,3 +73,6 @@ spec:
             cpu: 100m
             memory: 128Mi
       serviceAccountName: kafka-topic-controller-manager
+      volumes:
+      - emptyDir: {}
+        name: tmp
